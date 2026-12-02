@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc",
     "demo:api": "npx tsx src/traditional-api/client.ts",
-    "demo:mcp": "npx tsx src/mcp-server/client.ts"
+    "demo:mcp": "npx tsx src/mcp-server/client.ts",
+    "demo:http": "npx tsx src/mcp-server/clientHttp.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
