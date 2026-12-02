@@ -26,6 +26,14 @@ function printSubSection(title: string) {
   console.log("\n  ┌─ " + title);
 }
 
+function safeJsonParse<T>(text: string, label: string): T {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(`Failed to parse ${label} response as JSON.`);
+  }
+}
+
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 
 const transport = new StdioClientTransport({
@@ -93,7 +101,7 @@ const tenantResult = await client.callTool({
   arguments: { tenantId: "tenant-001" },
 });
 const tenantText = (tenantResult.content as Array<{ type: string; text: string }>)[0].text;
-const tenantData = JSON.parse(tenantText);
+const tenantData = safeJsonParse<{ tenant: { name: string; id: string; plan: string; status: string; region: string }; servers: Array<{ id: string; service: string; status: string; cpuPercent: number }> }>(tenantText, "get_tenant_status");
 console.log(`\n  Tenant: ${tenantData.tenant.name} (${tenantData.tenant.id})`);
 console.log(`  Plan:   ${tenantData.tenant.plan}  |  Status: ${tenantData.tenant.status}`);
 console.log(`  Region: ${tenantData.tenant.region}`);
@@ -112,7 +120,7 @@ const restartResult = await client.callTool({
   arguments: { serverId: "srv-002" },
 });
 const restartText = (restartResult.content as Array<{ type: string; text: string }>)[0].text;
-const restartData = JSON.parse(restartText);
+const restartData = safeJsonParse<{ message: string; previousStatus: string; currentStatus: string; server: { cpuPercent: number; memoryPercent: number } }>(restartText, "restart_service_container");
 console.log(`\n  ${restartData.message}`);
 console.log(`  ${restartData.previousStatus} → ${restartData.currentStatus}`);
 console.log(`  New CPU: ${restartData.server.cpuPercent}%  |  Memory: ${restartData.server.memoryPercent}%`);
@@ -126,7 +134,7 @@ const invoiceResult = await client.callTool({
   arguments: {},
 });
 const invoiceText = (invoiceResult.content as Array<{ type: string; text: string }>)[0].text;
-const invoiceData = JSON.parse(invoiceText);
+const invoiceData = safeJsonParse<{ count: number; totalUsd: number; invoices: Array<{ id: string; description: string; amountUsd: number; status: string }> }>(invoiceText, "list_unpaid_invoices");
 console.log(`\n  ${invoiceData.count} unpaid/overdue invoices  |  Total: $${invoiceData.totalUsd.toLocaleString()}`);
 for (const inv of invoiceData.invoices) {
   const icon = inv.status === "overdue" ? "🔴" : "🟡";
@@ -137,8 +145,9 @@ for (const inv of invoiceData.invoices) {
 
 printSection("Phase 7 — Read Resource: system://architecture-notes");
 const resourceResult = await client.readResource({ uri: "system://architecture-notes" });
-const archNotes = JSON.parse(
-  (resourceResult.contents[0] as { text: string }).text
+const archNotes = safeJsonParse<{ protocol: string; transport: string; activeTools: string[]; note: string }>(
+  (resourceResult.contents[0] as { text: string }).text,
+  "architecture-notes"
 );
 console.log(`\n  Protocol:  ${archNotes.protocol}`);
 console.log(`  Transport: ${archNotes.transport}`);

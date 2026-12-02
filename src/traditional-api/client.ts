@@ -19,10 +19,27 @@ app.get("/api/tenants", (_req, res) => {
   res.json({ tenants });
 });
 
+const SAFE_ID = /^[a-zA-Z0-9-]{1,32}$/;
+
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Cache-Control", "no-store");
+  res.removeHeader("X-Powered-By");
+  next();
+});
+
+app.use(express.json({ limit: "16kb" }));
+
 app.get("/api/server-health/:id", (req, res) => {
-  const record = serverHealth.find((s) => s.id === req.params.id);
+  const rawId = req.params.id;
+  if (!SAFE_ID.test(rawId)) {
+    res.status(400).json({ error: "Invalid server id format." });
+    return;
+  }
+  const record = serverHealth.find((s) => s.id === rawId);
   if (!record) {
-    res.status(404).json({ error: `No server found with id: ${req.params.id}` });
+    res.status(404).json({ error: "Server not found." });
     return;
   }
   res.json({ server: record });
@@ -35,10 +52,18 @@ app.get("/api/invoices/unpaid", (_req, res) => {
 
 const server = createServer(app);
 
+// Truncate unexpected error bodies so the server's raw output is never echoed verbatim
+function truncate(s: string, max = 120): string {
+  return s.length > max ? s.slice(0, max) + "…" : s;
+}
+
 // ── Helper ────────────────────────────────────────────────────────────────────
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`HTTP ${res.status}: ${truncate(body)}`);
+  }
   return res.json() as Promise<T>;
 }
 

@@ -27,7 +27,10 @@ server.tool(
   "get_tenant_status",
   "Returns the current status, plan, and region for a SaaS tenant.",
   {
-    tenantId: z.string().describe("The unique tenant identifier, e.g. tenant-001"),
+    tenantId: z
+      .string()
+      .regex(/^[a-zA-Z0-9-]{1,32}$/, "Must be alphanumeric with hyphens, max 32 chars")
+      .describe("The unique tenant identifier, e.g. tenant-001"),
   },
   async ({ tenantId }) => {
     const tenant = tenants.find((t) => t.id === tenantId);
@@ -53,7 +56,10 @@ server.tool(
   "restart_service_container",
   "Simulates restarting a degraded or down service container for a tenant.",
   {
-    serverId: z.string().describe("The server/container id, e.g. srv-002"),
+    serverId: z
+      .string()
+      .regex(/^[a-zA-Z0-9-]{1,32}$/, "Must be alphanumeric with hyphens, max 32 chars")
+      .describe("The server/container id, e.g. srv-002"),
   },
   async ({ serverId }) => {
     const record = serverHealth.find((s) => s.id === serverId);
@@ -95,6 +101,7 @@ server.tool(
   {
     tenantId: z
       .string()
+      .regex(/^[a-zA-Z0-9-]{1,32}$/, "Must be alphanumeric with hyphens, max 32 chars")
       .optional()
       .describe("Optional tenant id to filter results"),
   },
@@ -163,8 +170,14 @@ server.prompt(
   "diagnose_tenant_issue",
   "A reusable prompt template that instructs an AI agent to diagnose a tenant issue using the available tools.",
   {
-    tenantId: z.string().describe("The tenant id to diagnose"),
-    symptom: z.string().describe("One-line description of the observed symptom"),
+    tenantId: z
+      .string()
+      .regex(/^[a-zA-Z0-9-]{1,32}$/, "Must be alphanumeric with hyphens, max 32 chars")
+      .describe("The tenant id to diagnose"),
+    symptom: z
+      .string()
+      .max(500, "Symptom description must be 500 characters or fewer")
+      .describe("One-line description of the observed symptom"),
   },
   ({ tenantId, symptom }) => ({
     messages: [
