@@ -121,11 +121,56 @@ mcp-vs-api-demo/
 │   │   ├── serverHttp.ts             # Streamable HTTP transport entry point
 │   │   ├── client.ts                 # stdio client (wire trace + elicitation)
 │   │   └── clientHttp.ts             # HTTP client demo (bridge + latency comparison)
-│   └── bridge/
-│       └── restToMcpBridge.ts        # REST-to-MCP auto-bridge utility
+│   ├── bridge/
+│   │   └── restToMcpBridge.ts        # REST-to-MCP auto-bridge utility
+│   └── security/
+│       ├── toolPinning.ts            # SHA-256 tool definition integrity hashing
+│       ├── httpGuard.ts              # DNS rebinding + header/body parity middleware
+│       ├── authPolicy.ts             # HMAC-SHA256 JWT mint/verify + Express middleware
+│       ├── sanitizer.ts              # Input sanitization + prompt injection defence
+│       ├── elicitationNonce.ts       # Single-use nonces for elicitation replay protection
+│       ├── auditLogger.ts            # Sliding window rate limiter + structured audit log
+│       └── securityAuditTest.ts      # Attack simulation test suite (npm run test:security)
 ├── package.json
 ├── tsconfig.json
 └── README.md
+```
+
+---
+
+## Security Architecture + Threat Model
+
+This codebase implements **7 enterprise security controls** aligned with the MCP specification (2026-07-28) and the OWASP MCP Security guidelines. Run the attack simulation suite with:
+
+```
+npm run test:security
+```
+
+| # | Control | File | Threat Mitigated |
+|---|---|---|---|
+| 1 | **Tool Definition Integrity Pinning** | `security/toolPinning.ts` | MCP-S4 Tool Poisoning - SHA-256 pins each tool's name + description + schema at registration; any post-registration mutation raises `ToolIntegrityViolationError` |
+| 2 | **DNS Rebinding + Header/Body Parity** | `security/httpGuard.ts` | MCP-S6 DNS Rebinding - Origin header validated against localhost allowlist; `Mcp-Method`/`Mcp-Name` headers must match JSON-RPC body to prevent spoofing |
+| 3 | **Zero-Trust JWT Auth** | `security/authPolicy.ts` | MCP-S1 Unauthorized Access - HMAC-SHA256 bearer tokens, audience-bound to `mcp://zentiq-infra-server`, per-tool scopes (`tools:read`, `tools:remediate`), constant-time signature comparison |
+| 4 | **Input Sanitization + Prompt Injection Defence** | `security/sanitizer.ts` | OWASP LLM01 Prompt Injection + LLM04 Data Poisoning - control-char stripping, path traversal blocking, shell metachar rejection, SSRF IP-range checks, 9 injection-pattern regexes |
+| 5 | **Elicitation Replay Protection** | `security/elicitationNonce.ts` | MCP-S8 Replay Attacks - cryptographically random 32-byte nonces, 60-second TTL, single-use enforcement; a second `consumeNonce()` call raises `ReplayAttackError` |
+| 6 | **Rate Limiting + Audit Ledger** | `security/auditLogger.ts` | MCP-S9 Resource Exhaustion + compliance logging - sliding window (20 req/min per identity+tool), structured JSON audit entries, automatic credential redaction |
+| 7 | **Attack Simulation Test Suite** | `security/securityAuditTest.ts` | Verifies all 6 controls block real attacks at runtime: DNS rebinding, header spoofing, bad JWT, tool tampering, path traversal/SSRF/prompt injection, nonce replay, rate limit exhaustion |
+
+### Threat Model Summary
+
+```
+Attacker surface             Control applied
+-------------------------------------------
+DNS rebinding from browser   originGuard middleware (allowlist)
+Mcp-Method header spoofing   headerBodyParityGuard middleware
+Unauthenticated MCP calls    bearerAuthMiddleware (401/403)
+Tampered tool description    pinTool + verifyTool (SHA-256)
+Prompt injection in args     scanForPromptInjection regex suite
+Path traversal in args       sanitizeString path-traversal check
+SSRF via tool arg            rejectPrivateAddresses IP-range check
+Elicitation replay           generateNonce + consumeNonce (single-use)
+Brute-force / enumeration    checkRateLimit sliding window (20/min)
+Credential leaks in logs     redact() patterns before log.push()
 ```
 
 ---

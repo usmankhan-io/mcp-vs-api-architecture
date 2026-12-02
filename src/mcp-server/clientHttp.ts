@@ -16,6 +16,7 @@ import {
   ToolListChangedNotificationSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { startHttpMcpServer, HTTP_PORT } from "./serverHttp.js";
+import { mintToken } from "../security/authPolicy.js";
 
 const c = {
   cyan:    (s: string) => `\x1b[36m${s}\x1b[0m`,
@@ -59,8 +60,12 @@ await new Promise((r) => setTimeout(r, 200));
 
 // ── Connect MCP client over HTTP ──────────────────────────────────────────────
 
+// Mint a short-lived demo token (sub=demo-client, scopes: tools:read + tools:remediate)
+const demoToken = mintToken("demo-client", ["tools:read", "tools:remediate"], 300);
+
 const transport = new StreamableHTTPClientTransport(
-  new URL(`http://127.0.0.1:${HTTP_PORT}/mcp`)
+  new URL(`http://127.0.0.1:${HTTP_PORT}/mcp`),
+  { requestInit: { headers: { Authorization: `Bearer ${demoToken}` } } }
 );
 
 const client = new Client(
@@ -76,12 +81,18 @@ const client = new Client(
 );
 
 client.setRequestHandler(ElicitRequestSchema, async (request) => {
+  const message = (request.params as Record<string, unknown>).message as string;
   console.log(c.red("\n  [ELICITATION via HTTP] Human-in-the-loop guardrail triggered!"));
-  console.log(`  Message: ${(request.params as Record<string, unknown>).message}`);
+  console.log(`  Message: ${message}`);
   console.log(c.green("  [DEMO] Auto-approving with incident ticket INC-HTTP-001\n"));
+
+  // Extract the replay-protection nonce embedded in the message
+  const nonceMatch = /Nonce: ([a-f0-9]{64})/.exec(message);
+  const nonce = nonceMatch?.[1] ?? "";
+
   return {
     action: "accept",
-    content: { confirmRestart: true, incidentTicket: "INC-HTTP-001" },
+    content: { confirmRestart: true, incidentTicket: "INC-HTTP-001", nonce },
   };
 });
 

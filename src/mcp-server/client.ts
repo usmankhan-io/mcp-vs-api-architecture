@@ -130,9 +130,11 @@ const client = new Client(
 // elicitation/create request and this handler responds.
 // In a real app this would render a UI form; here we auto-approve for the demo.
 client.setRequestHandler(ElicitRequestSchema, async (request) => {
+  const params = request.params as Record<string, unknown>;
+  const message = params.message as string;
   trace("ELICIT", "elicitation/create", {
-    message: (request.params as Record<string, unknown>).message,
-    schema: (request.params as Record<string, unknown>).requestedSchema,
+    message,
+    schema: params.requestedSchema,
   });
   console.log(
     c.red("\n  [ELICITATION] Human-in-the-loop guardrail triggered!")
@@ -142,11 +144,16 @@ client.setRequestHandler(ElicitRequestSchema, async (request) => {
   );
   console.log(c.green("  [DEMO] Auto-approving with incident ticket INC-2024-042\n"));
 
+  // Extract the replay-protection nonce embedded in the message
+  const nonceMatch = /Nonce: ([a-f0-9]{64})/.exec(message);
+  const nonce = nonceMatch?.[1] ?? "";
+
   return {
     action: "accept",
     content: {
       confirmRestart: true,
       incidentTicket: "INC-2024-042",
+      nonce,
     },
   };
 });
